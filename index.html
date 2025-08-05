@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="description" content="Beyond Wide-Angle Images: Structure-to-Detail Video Portrait Correction via Unsupervised Spatiotemporal Adaptation">
+    <meta name="keywords" content="Portrait Correction, Text-to-Video Model">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>TokensGen: Harnessing Condensed Tokens for Long Video Generation</title>
+  
+    <!-- Global site tag (gtag.js) - Google Analytics -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-PYVRSFMDRL"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { dataLayer.push(arguments); }
+      gtag('js', new Date());
+      gtag('config', 'G-PYVRSFMDRL');
+    </script>
+  
+    <link href="https://fonts.googleapis.com/css?family=Google+Sans|Noto+Sans|Castoro" rel="stylesheet">
+    <link rel="stylesheet" href="static/css/bulma.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma-carousel@4.0.4/dist/css/bulma-carousel.min.css" />
+    <link rel="stylesheet" href="static/css/bulma-slider.min.css">
+    <link rel="stylesheet" href="static/css/fontawesome.all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/jpswalsh/academicons@1/css/academicons.min.css">
+    <link rel="stylesheet" href="static/css/index.css">
+    <link rel="icon" href="index.html">
+    <script src="https://ajax.googleapis.com/ajax/libs/jquery/3.5.1/jquery.min.js"></script>
+    <script defer src="static/js/fontawesome.all.min.js"></script>
+    <script src="static/js/bulma-carousel.min.js"></script>
+    <script src="static/js/bulma-slider.min.js"></script>
+    <script src="static/js/index.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bulma/0.9.3/css/bulma.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/assets/owl.carousel.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/assets/owl.theme.default.min.css">
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/OwlCarousel2/2.3.4/owl.carousel.min.js"></script>
+  
+   <script>
+  $(document).ready(function(){
+
+    /**
+     * 初始化轮播（按“页”计数；自定义每�? items；页驻留 dwellMs 毫秒；无限循环）
+     *
+     * @param {string} carouselId   轮播容器 #id
+     * @param {string} indicatorId  指示�? #id
+     * @param {number} dwellMs      每页停留时间 (ms)
+     * @param {Object|number} responsiveCfg  Owl responsive 配置或数�?:
+     *        - 若给数字 n：表�? >=768px 显示 n 个，<768px 显示 1 个�?
+     *        - 若给对象：键是断�? (数字)，值是 items 数。如 {0:1,768:2,1200:3}
+     */
+    function initializeCarousel(carouselId, indicatorId, dwellMs, responsiveCfg) {
+      var $carousel  = $(carouselId);
+      var $indicator = $(indicatorId);
+      var totalItems = $carousel.find('.item').length;
+      var pageTimer  = null;
+
+      // ---------- 解析 responsiveCfg ----------
+      var owlResponsive;
+      if (typeof responsiveCfg === 'number') {
+        // 数字：桌�? n，手�? 1
+        owlResponsive = {
+          0:   { items: 1, loop: true },
+          768: { items: responsiveCfg, loop: true }
+        };
+      } else if (typeof responsiveCfg === 'object') {
+        owlResponsive = {};
+        Object.keys(responsiveCfg).forEach(function(bp){
+          owlResponsive[bp] = { items: responsiveCfg[bp], loop: true };
+        });
+      } else {
+        // 默认：桌�? 2 / 手机 1
+        owlResponsive = {
+          0:   { items: 1, loop: true },
+          768: { items: 2, loop: true }
+        };
+      }
+
+      // ---------- 初始�? Owl ----------
+      var owl = $carousel.owlCarousel({
+        loop: true,
+        margin: 10,
+        nav: true,
+        autoplay: false,   // 我们自己控制页驻留时�?
+        dots: false,
+        slideBy: 'page',
+        navText: [
+          "<div class='nav-button owl-prev' style='font-size: 6rem;'>�?</div>",
+          "<div class='nav-button owl-next' style='font-size: 6rem;'>�?</div>"
+        ],
+        responsive: owlResponsive,
+        onInitialized: function(){
+          // 等布局完成再刷，避免首�? 1/1
+          setTimeout(function(){ updateIndicatorAndRestartTimer(); }, 0);
+        },
+        onTranslated: function(){
+          updateIndicatorAndRestartTimer();
+        }
+      });
+
+      // 手动点击箭头：清掉计时，翻页�? onTranslated 会重�?
+      $carousel.on('click', '.owl-prev, .owl-next', function() {
+        clearPageTimer();
+      });
+
+      // 窗口尺寸变化：重新计算页�? + 重启计时
+      $carousel.on('resized.owl.carousel', function(){
+        updateIndicatorAndRestartTimer();
+      });
+
+      /* ---------- 计时 ---------- */
+      function clearPageTimer(){
+        if (pageTimer) {
+          clearTimeout(pageTimer);
+          pageTimer = null;
+        }
+      }
+      function startPageTimer(){
+        clearPageTimer();
+        pageTimer = setTimeout(function(){
+          $carousel.trigger('next.owl.carousel');
+        }, dwellMs);
+      }
+
+      /* ---------- 指示�? & 页信�? ---------- */
+      function updateIndicatorAndRestartTimer(){
+        var info = getPageInfo();
+        $indicator.text((info.page + 1) + '/' + info.totalPages);
+        startPageTimer();
+      }
+
+      // {page, totalPages}  page=0-based
+      function getPageInfo(){
+        var api = $carousel.data('owl.carousel');
+        if (!api) return {page:0,totalPages:1};
+
+        // 最可靠：数当前可见�? active �?
+        var visible = $carousel.find('.owl-item.active').length || 1;
+
+        // 当前第一个可�? item 的真实索引（去除克隆�?
+        var relIndex = api.relative(api.current());
+
+        var page       = Math.floor(relIndex / visible);
+        var totalPages = Math.ceil(totalItems / visible);
+        return {page:page, totalPages:totalPages};
+      }
+    }
+
+    // ===== 初始化多个轮�? =====
+    var dwell = 60000; // 1 分钟
+
+    // �? demo3：桌�? 2 / 手机 1
+    initializeCarousel('#carousel-demo3', '#carousel-indicator3', dwell, {0:1,768:2,1200:2});
+    initializeCarousel('#carousel-demo4', '#carousel-indicator4', dwell, {0:1,768:1,1200:1});
+
+    // �? demo5：不管屏幕多大，每页 1 �?
+    initializeCarousel('#carousel-demo5', '#carousel-indicator5', dwell, {0:1,768:1,1200:1});
+
+    // 其它沿用默认（你需要时可补 responsiveCfg�?
+    initializeCarousel('#carousel-demo1', '#carousel-indicator1', dwell, 1);
+    initializeCarousel('#carousel-demo2', '#carousel-indicator2', dwell, 1);
+    initializeCarousel('#carousel-demo6', '#carousel-indicator6', dwell, 1);
+
+  });
+</script>
+
+<style>
+  :root {
+    --cap-lines: 16;             /* 固定行数：根据你文字长度自调 */
+    --cap-line-height: 1.25;
+    --cap-height: calc(var(--cap-lines) * var(--cap-line-height) * 1em);
+  }
+  @media (max-width: 767.98px) {
+    :root {
+      --cap-lines: 17;
+      --cap-height: calc(var(--cap-lines) * var(--cap-line-height) * 1em);
+    }
+  }
+
+  .nav-button {
+    color: #333;
+    background-color: rgba(255,255,255,0.0);
+    border-radius: 50%;
+    padding: 0.5rem;
+    margin: 0 1rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  .owl-prev, .owl-next {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 1000;
+  }
+  .owl-prev { left: -2rem; }
+  .owl-next { right: -2rem; }
+
+  .owl-carousel.carousel-with-captions .item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0 .25rem;
+  }
+  .owl-carousel.carousel-with-captions video {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  /* Caption 容器 */
+  .carousel-with-captions .carousel-caption {
+    width: 100%;
+    margin: 0 0 0.75rem 0;
+
+    font-size: 1.1rem;
+    font-weight: 400;
+    line-height: var(--cap-line-height);
+    font-family: "Times New Roman", Times, "TimesNewRomanPSMT",
+                 "Nimbus Roman No9 L", "Songti SC", "Noto Serif CJK SC", serif;
+    font-style: italic;
+
+    height: var(--cap-height);
+    max-height: var(--cap-height);
+    min-height: var(--cap-height);
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    opacity: 0.4;
+    transform: translateY(-0.25rem);
+    transition: opacity .25s ease, transform .25s ease;
+    overflow: hidden;
+
+    padding: 0 1rem;
+  }
+  .carousel-with-captions .owl-item.active .carousel-caption {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* 文本两端对齐 */
+  .carousel-with-captions .carousel-caption p {
+    margin: 0;
+    width: 100%;
+    text-align: justify;
+    text-align-last: left;         /* 想最后一行居中→center；全齐→justify */
+    text-justify: inter-ideograph;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+  
+  /* 高亮用的蓝色（自定色值即可） */
+.caption-color { color:#EB48C7; font-weight:700 !important; }
+.abstract-font-style { font-weight:800 !important; }
+
+  /* 指示器与下方标题间距（可调） */
+  .carousel-indicator-spaced {
+    margin-bottom: 3rem;  /* �? Editing 的距�? */
+  }
+  
+ .comparison-section,
+#carousel-demo5      { width: 70vw; margin-left: calc(50% - 35vw); }
+
+#carousel-demo5 .item{ width: 70vw !important; }  /* 要跟着一起改 */
+#carousel-demo5 video{ width: 100%; height: auto; aspect-ratio: 144/53; }
+
+ .ablation-section,
+#carousel-demo6      { width: 70vw; margin-left: calc(50% - 35vw); }
+
+#carousel-demo6 .item{ width: 70vw !important; }  /* 要跟着一起改 */
+#carousel-demo6 video{ width: 100%; height: auto; }
+
+/* Comparisons & Ablation：桌面端�? caption 只有 3 行高 */
+#carousel-demo5,
+#carousel-demo5 .carousel-caption,
+#carousel-demo6,
+#carousel-demo6 .carousel-caption{
+  --cap-lines : 5;
+  --cap-height: calc(var(--cap-lines) * var(--cap-line-height) * 1em);
+}
+
+/* 小屏再调一档，比如 4 �? */
+@media (max-width: 767.98px){
+  #carousel-demo5,
+  #carousel-demo5 .carousel-caption,
+  #carousel-demo6,
+  #carousel-demo6 .carousel-caption{
+    --cap-lines : 6;
+    --cap-height: calc(var(--cap-lines) * var(--cap-line-height) * 1em);
+  }
+}
+
+/* Editing：桌面端�? caption 只有 3 行高 */
+#carousel-demo4,
+#carousel-demo4 .carousel-caption{
+  --cap-lines : 6;
+  --cap-height: calc(var(--cap-lines) * var(--cap-line-height) * 1em);
+}
+#carousel-demo4 video{ width: 100%; height: auto; aspect-ratio: 1470/530; }
+
+/* 小屏再调一档，比如 4 �? */
+@media (max-width: 767.98px){
+  #carousel-demo4,
+  #carousel-demo4 .carousel-caption{
+    --cap-lines : 7;
+    --cap-height: calc(var(--cap-lines) * var(--cap-line-height) * 1em);
+  }
+}
+
+</style>
+  
+  </head>
+<body>
+
+
+  <section class="hero">
+      <div class="hero-body">
+        <div class="container is-max-desktop">
+          <div class="columns is-centered">
+            <div class="column has-text-centered">
+              <h1 class="title is-1 publication-title">TokensGen: Harnessing Condensed Tokens for Long Video Generation</h1>
+              <div class="is-size-5 publication-authors">
+                <span class="author-block">Wenbo Nie<sup>1,2</sup>,</span>
+                <span class="author-block">Lang Nie<sup>3</sup>,</span>
+                <span class="author-block">Chunyu Lin<sup>1,2</sup>,</span>
+                <span class="author-block">Jingwen Chen<sup>1,2</sup>,</span>
+                <span class="author-block">Ke Xing<sup>1,2</sup>,</span>
+                <span class="author-block">Jiyuan Wang<sup>1,2</sup>,</span>
+                <span class="author-block">Kang Liao<sup>4</sup></span>
+              </div>
+              <div class="is-size-5 publication-authors">
+                <span class="author-block"><sup>1</sup>Institute of Information Science, Beijing Jiaotong University, Beijing, China</span>
+              </div>
+              <div class="is-size-5 publication-authors">
+                <span class="author-block"><sup>2</sup>Visual Intelligence + X International Joint Laboratory of the Ministry of Education, Beijing, China</span>
+              </div>
+              <div class="is-size-5 publication-authors">
+                 <span class="author-block"><sup>3</sup>Chongqing University of Posts and Telecommunications, Chongqing, China</span>
+              </div>
+              <div class="is-size-5 publication-authors">
+                <span class="author-block"><sup>4</sup>Nanyang Technological University, Singapore</span>
+              </div>
+              <div class="publication-authors my-3 has-text-centered">
+             
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+
+  
+  <section class="section">
+    <div class="container is-max-desktop">
+      <div class="columns is-centered has-text-centered">
+        <div class="column is-four-fifths">
+          <h2 class="title is-3">Abstract</h2>
+          <div class="content has-text-justified">
+            <p>
+              Wide-angle cameras, despite their popularity for content creation, suffer from distortion-induced facial stretching—especially at the edge of the lens—which degrades visual appeal. To address this issue, we propose a structure-to-detail portrait correction model named <span class="abstract-font-style">ImagePC</span>. 
+            </p>
+            <p>
+              It integrates the long-range awareness of the transformer and multi-step denoising of diffusion models into a unified framework, achieving global structural robustness and local detail refinement.
+            </p>
+            <p>
+              Besides, considering the high cost of obtaining video labels, we then repurpose ImagePC for unlabeled wide-angle videos (termed <span class="abstract-font-style">VideoPC</span>), by spatiotemporal diffusion adaption with spatial consistency and temporal smoothness constraints. For the former, we encourage the denoised image to approximate pseudo labels following the wide-angle distortion distribution pattern, while for the latter, we derive rectification trajectories with backward optical flows and smooth them.
+            </p>
+            <p>
+              Compared with ImagePC, VideoPC maintains high-quality facial corrections in space and mitigates the potential temporal shakes sequentially in *blind scenarios*. Finally, to establish an evaluation benchmark and train the framework, we establish a video portrait dataset with a large diversity in the number of people, lighting conditions, and background.
+            </p>
+            <p>
+              Experiments demonstrate that the proposed methods outperform existing solutions quantitatively and qualitatively, contributing to high-fidelity wide-angle videos with stable and natural portraits. The codes and dataset will be available.
+            </p>
+          </div>
+        </div>
+      </div>
+      </div>
+  </section>
+
+<!-- Paper video. -->
+    <div class="container is-max-desktop">
+    <div class="columns is-centered">
+      <div class="column is-four-fifths">
+        <!--<h2 class="title is-3">Video</h2> -->
+        <div class="publication-video">
+          <iframe width="560" height="315" src="https://youtu.be/C_Vi23kz_gA" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        </div>
+      </div>
+    </div>
+    <!--/ Paper video. -->
+
+
+<section class="section" id="BibTeX">
+  <div class="container is-max-desktop content">
+    <h2 class="title">BibTeX</h2>
+    <pre><code>
+  </code></pre>
+  </div>
+</section>
+
+
+</body>
+
+<footer class="footer">
+
+      <div class="container is-max-desktop">
+      <div class="columns is-centered">
+        <div class="column is-8">
+          <div class="content">
+            <div class="columns is-centered"><p>
+              This website template is borrowed from <a href="https://github.com/nerfies/nerfies.github.io" target="_blank">Nerfies</a> and <a href="https://i2vedit.github.io/" target="_blank">I2VEdit</a>. 
+
+            </p></div>
+            <div class="columns is-centered">
+            <p>
+              This website is licensed under a <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank">Creative Commons Attribution-ShareAlike 4.0 International License</a>. This means you are free to borrow and modify the source code of this website as long as you link back to the <a href="https://github.com/nerfies/nerfies.github.io" target="_blank">Nerfies</a> page in the footer. 
+            </p>
+          </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  
+     
+    </div>
+  </footer>
+
+
+</html>
+
